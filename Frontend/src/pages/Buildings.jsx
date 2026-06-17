@@ -1,0 +1,267 @@
+import { Search, Filter, Plus, MoreVertical, MapPin, Upload, Building2, Box, Image as ImageIcon, X, Edit3, Trash2, Settings as SettingsIcon } from 'lucide-react'
+import { useState, useRef, useEffect } from 'react'
+import { Card, Badge, Button, Input, ConfirmDeleteModal } from '../components/ui'
+import { useCategories } from '../context/CategoryContext'
+import BuildingModal from '../components/modals/BuildingModal'
+import CategoryModal from '../components/modals/CategoryModal'
+
+const INITIAL_BUILDINGS = [
+  { id: 1, name: 'College of Computer Studies', code: 'CCS', department: 'CCS', lat: '14.5547', lng: '121.0244', status: 'active', models: 2, panos: 1 },
+  { id: 2, name: 'University Library', code: 'LIB', department: 'Library', lat: '14.5550', lng: '121.0246', status: 'active', models: 1, panos: 2 },
+  { id: 3, name: 'Administration Building', code: 'ADMIN', department: 'ADMIN', lat: '14.5538', lng: '121.0239', status: 'active', models: 0, panos: 0 },
+  { id: 4, name: 'Science & Engineering Hall', code: 'SEH', department: 'SEH', lat: '14.5560', lng: '121.0258', status: 'inactive', models: 0, panos: 0 },
+]
+
+export default function Buildings() {
+  const { categories, addCategory, updateCategory, deleteCategory } = useCategories()
+  const [buildings, setBuildings] = useState(INITIAL_BUILDINGS)
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isCatModalOpen, setIsCatModalOpen] = useState(false)
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false)
+  const [buildingToDelete, setBuildingToDelete] = useState(null)
+  const [editingBuilding, setEditBuilding] = useState(null)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [openMenu, setOpenMenu] = useState(null)
+  const menuRef = useRef(null)
+
+  // Category Management State
+  const [newCat, setNewCat] = useState('')
+  const [editingCatId, setEditingCatId] = useState(null)
+  const [editCatValue, setEditCatValue] = useState('')
+
+  // Building Form State
+  const [formData, setFormData] = useState({
+    name: '',
+    code: '',
+    department: 'Uncategorized',
+    lat: '',
+    lng: '',
+    status: 'active'
+  })
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setOpenMenu(null)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const handleOpenModal = (building = null) => {
+    if (building) {
+      setEditBuilding(building)
+      setFormData(building)
+    } else {
+      setEditBuilding(null)
+      setFormData({ name: '', code: '', department: categories[0]?.name || 'Uncategorized', lat: '', lng: '', status: 'active' })
+    }
+    setIsModalOpen(true)
+  }
+
+  const handleSave = () => {
+    if (!formData.name || !formData.code) return
+    if (editingBuilding) {
+      setBuildings(buildings.map(b => b.id === editingBuilding.id ? { ...formData, id: b.id } : b))
+    } else {
+      setBuildings([...buildings, { ...formData, id: Date.now(), models: 0, panos: 0 }])
+    }
+    setIsModalOpen(false)
+  }
+
+  const handleDeleteClick = (id) => {
+    setBuildingToDelete(id)
+    setIsDeleteModalOpen(true)
+    setOpenMenu(null)
+  }
+
+  const handleConfirmDelete = () => {
+    if (buildingToDelete) {
+      setBuildings(prev => prev.filter(b => b.id !== buildingToDelete))
+      setBuildingToDelete(null)
+      setIsDeleteModalOpen(false)
+    }
+  }
+
+  // Category Actions
+  const handleAddCategory = () => {
+    if (!newCat.trim()) return
+    addCategory({ name: newCat.trim() })
+    setNewCat('')
+  }
+
+  const handleUpdateCategory = (id, oldName) => {
+    if (!editCatValue.trim()) return
+    const newName = editCatValue.trim()
+    updateCategory(id, newName)
+    setBuildings(prev => prev.map(b => b.department === oldName ? { ...b, department: newName } : b))
+    setEditingCatId(null)
+    setEditCatValue('')
+  }
+
+  const handleDeleteCategory = (id, name) => {
+    if (confirm(`Delete category "${name}"? All buildings in this category will become "Uncategorized".`)) {
+      deleteCategory(id)
+      setBuildings(prev => prev.map(b => b.department === name ? { ...b, department: 'Uncategorized' } : b))
+    }
+  }
+
+  const filteredBuildings = buildings.filter(b => {
+    const matchesSearch = b.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                         b.code.toLowerCase().includes(searchTerm.toLowerCase())
+    const matchesStatus = statusFilter === 'all' || b.status === statusFilter
+    return matchesSearch && matchesStatus
+  })
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900">Buildings</h2>
+          <p className="text-gray-500 mt-1">Manage campus buildings, coordinates, and content.</p>
+        </div>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <Button onClick={() => handleOpenModal()} className="gap-2 justify-center">
+            <Plus size={18} />
+            Add Building
+          </Button>
+          <Button variant="secondary" onClick={() => setIsCatModalOpen(true)} className="gap-2 justify-center">
+            <SettingsIcon size={18} />
+            Manage Categories
+          </Button>
+        </div>
+      </div>
+
+      <Card noPadding className="overflow-visible">
+        <div className="p-4 border-b border-brand-border flex flex-col md:flex-row gap-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+            <input 
+              type="text" 
+              placeholder="Search buildings..." 
+              className="w-full pl-10 pr-4 py-2 bg-brand-light/30 border border-brand-border rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-brand transition-all font-medium"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+          <div className="relative w-full md:w-48">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full pl-4 pr-10 py-2 bg-white border border-brand-border rounded-xl text-sm focus:outline-none focus:ring-1 focus:ring-brand appearance-none font-bold text-gray-700 shadow-sm cursor-pointer"
+            >
+              <option value="all">All Status</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+            <Filter className="absolute right-3 top-1/2 -translate-y-1/2 text-brand pointer-events-none" size={16} />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full text-left min-w-200">
+            <thead>
+              <tr className="bg-brand-light/20">
+                <th className="px-6 py-4 text-[11px] font-bold text-gray-400 uppercase tracking-wider">Building</th>
+                <th className="px-6 py-4 text-[11px] font-bold text-gray-400 uppercase tracking-wider">Category</th>
+                <th className="px-6 py-4 text-[11px] font-bold text-gray-400 uppercase tracking-wider">Coordinates</th>
+                <th className="px-6 py-4 text-[11px] font-bold text-gray-400 uppercase tracking-wider">Status</th>
+                <th className="px-6 py-4 text-[11px] font-bold text-gray-400 uppercase tracking-wider text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-brand-border/50">
+              {filteredBuildings.map((b) => (
+                <tr key={b.id} className="hover:bg-brand-light/30 transition-colors group">
+                  <td className="px-6 py-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-brand-light flex items-center justify-center text-brand shrink-0">
+                        <Building2 size={18} />
+                      </div>
+                      <div>
+                        <p className="font-bold text-gray-900 text-sm group-hover:text-brand transition-colors">{b.name}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4">
+                    <Badge variant={b.department === 'Uncategorized' ? 'gray' : 'brand'}>{b.department}</Badge>
+                  </td>
+                  <td className="px-6 py-4">
+                    <span className="text-xs font-mono text-gray-500">{b.lat}, {b.lng}</span>
+                  </td>
+                  <td className="px-6 py-4">
+                    <Badge variant={b.status === 'active' ? 'success' : 'gray'}>
+                      {b.status === 'active' ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </td>
+                  <td className="px-6 py-4 text-right">
+                    <div className="relative inline-block text-left" ref={openMenu === b.id ? menuRef : null}>
+                      <button 
+                        onClick={() => setOpenMenu(openMenu === b.id ? null : b.id)}
+                        className="p-2 text-gray-400 hover:text-brand transition-colors rounded-lg hover:bg-brand-light"
+                      >
+                        <MoreVertical size={18} />
+                      </button>
+                      
+                      {openMenu === b.id && (
+                        <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-xl border border-brand-border z-50 py-1 animate-in fade-in slide-in-from-top-2 duration-200">
+                          <button 
+                            onClick={() => { handleOpenModal(b); setOpenMenu(null); }}
+                            className="w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-brand-light hover:text-brand flex items-center gap-2 font-medium"
+                          >
+                            <Edit3 size={14} /> Edit Building
+                          </button>
+                          <button 
+                            onClick={() => handleDeleteClick(b.id)}
+                            className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 font-medium"
+                          >
+                            <Trash2 size={14} /> Delete Building
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="h-20" /> 
+      </Card>
+
+      <BuildingModal 
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSave={handleSave}
+        editingBuilding={editingBuilding}
+        formData={formData}
+        setFormData={setFormData}
+        categories={categories}
+      />
+
+      <CategoryModal 
+        isOpen={isCatModalOpen}
+        onClose={() => setIsCatModalOpen(false)}
+        categories={categories}
+        newCat={newCat}
+        setNewCat={setNewCat}
+        handleAddCategory={handleAddCategory}
+        editingCatId={editingCatId}
+        setEditingCatId={setEditingCatId}
+        editCatValue={editCatValue}
+        setEditCatValue={setEditCatValue}
+        handleUpdateCategory={handleUpdateCategory}
+        handleDeleteCategory={handleDeleteCategory}
+      />
+
+      <ConfirmDeleteModal 
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Building"
+        message="Are you sure you want to move this building to trash? This will remove its coordinates and association from the system."
+      />
+    </div>
+  )
+}
